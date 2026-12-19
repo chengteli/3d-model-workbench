@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>角色辅助建模工作台</title>
+  <title>角色制作工作台</title>
   <link rel="stylesheet" href="css/style.css" />
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
@@ -13,18 +13,25 @@
   <!-- ===== 顶部栏：阶段标签 + 状态栏 + 视图工具 ===== -->
   <header class="topbar">
     <nav class="stage-tabs" id="stageTabs">
-      <button class="stage-tab" data-stage="拼展台">拼展台</button>
+      <button class="stage-tab active" data-stage="拼展台">拼展台</button>
       <button class="stage-tab" data-stage="高模">高模</button>
       <button class="stage-tab" data-stage="低模">低模</button>
       <button class="stage-tab" data-stage="UV/贴图">UV / 贴图</button>
-      <button class="stage-tab active" data-stage="绑定">绑定</button>
+      <button class="stage-tab" data-stage="绑定">绑定</button>
     </nav>
 
     <div class="status-line" id="statusLine">
-      已加入 <span id="statusCount">1</span>　已自动载入「<span id="statusStage">绑定</span>」阶段模型：<span id="statusModel">character-rigged.glb</span>
+      已加入 <span id="statusCount">1</span>　已自动载入「<span id="statusStage">拼展台</span>」阶段模型：<span id="statusModel">character-rigged.glb</span>
     </div>
 
-    <div class="view-tools">
+    <!-- 拼展台工具 -->
+    <div class="view-tools" id="toolsAssemble">
+      <button class="primary-btn" id="btnUploadImg">上传图片</button>
+      <button class="mini-btn" id="btnExportAll">导出全部</button>
+    </div>
+
+    <!-- 3D 视口工具 -->
+    <div class="view-tools hidden" id="tools3d">
       <button class="tool-btn" id="btnOrtho">正交视图</button>
       <button class="tool-btn" id="btnResetView">视角归位</button>
       <button class="tool-btn" id="btnSaveView">存位置</button>
@@ -34,105 +41,164 @@
     </div>
   </header>
 
-  <!-- ===== 主体三栏 ===== -->
   <main class="workbench">
 
-    <!-- 左栏：模型库 -->
-    <aside class="panel left-panel">
-      <div class="panel-head">
-        <span class="panel-title">模型库</span>
-        <div class="head-actions">
-          <button class="mini-btn" id="btnImport">导入</button>
-          <button class="mini-btn" id="btnExportDir">导出夹</button>
-          <button class="mini-btn" id="btnRefresh">刷新</button>
+    <!-- ========== 视图一：拼展台（拆部件 / 上传参考图） ========== -->
+    <section class="stage-view" id="viewAssemble">
+      <aside class="panel assemble-left">
+        <div class="part-list-title">拆什么</div>
+        <div class="tool-group" id="partGroup">
+          <button class="part-btn active" data-part="全身">全身</button>
+          <button class="part-btn" data-part="头部">头部</button>
+          <button class="part-btn" data-part="身体">身体</button>
+          <button class="part-btn" data-part="头发">头发</button>
+          <button class="part-btn" data-part="衣服">衣服</button>
+          <button class="part-btn" data-part="鞋子">鞋子</button>
+          <button class="part-btn" data-part="配件">配件</button>
+          <button class="part-btn" data-part="自定义">自定义</button>
+          <button class="part-btn part-add" id="btnAddPart" title="添加部位">+</button>
         </div>
-      </div>
-      <input type="file" id="fileInput" accept=".glb,.gltf" hidden />
-      <div class="model-list" id="modelList"><!-- 模型卡片由 JS 渲染 --></div>
-    </aside>
+      </aside>
 
-    <!-- 中栏：3D 视口 -->
-    <section class="viewport-wrap">
-      <canvas id="viewport"></canvas>
-      <div class="viewport-hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
-      <button class="upload-float" id="btnUploadFloat">上传 GLB 模型</button>
+      <section class="assemble-center">
+        <div class="assemble-toolbar">
+          <div class="tool-group">
+            <span class="group-label">工具</span>
+            <button class="tool-chip active" data-tool="brush">笔刷</button>
+            <button class="tool-chip" data-tool="rect">矩形</button>
+            <button class="tool-chip" data-tool="eraser">橡皮擦</button>
+          </div>
+          <div class="tool-sep"></div>
+          <div class="tool-group">
+            <span class="group-label">操作</span>
+            <button class="tool-chip" id="btnUndo">撤销</button>
+            <button class="tool-chip" id="btnRedo">重做</button>
+            <button class="tool-chip" id="btnClearStroke">清空笔迹</button>
+            <button class="tool-chip" id="btnRemoveImg">移除图片</button>
+          </div>
+          <div class="tool-sep"></div>
+          <div class="tool-group">
+            <span class="group-label">视图</span>
+            <button class="tool-chip" id="btnZoomOut">−</button>
+            <span id="zoomLabel">100%</span>
+            <button class="tool-chip" id="btnZoomIn">+</button>
+            <button class="tool-chip" id="btnFit">适应</button>
+          </div>
+          <div class="tool-spacer"></div>
+          <button class="primary-btn" id="btnDonePart">画好了，载下这块</button>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <div class="dz-icon">🖼️</div>
+          <div class="dz-title">把角色图放进这里</div>
+          <div class="dz-note">点右上角「上传图片」，或者直接 Ctrl+V 粘贴、把文件拖进来<br>支持 JPG / PNG / WebP，单张不超过 20 MB，图片只在本机处理</div>
+          <img id="uploadedImg" class="hidden" alt="参考图" />
+          <canvas id="markCanvas" class="hidden"></canvas>
+        </div>
+      </section>
+
+      <aside class="panel assemble-right">
+        <div class="part-list-title">已拆出的部件 <span class="part-count" id="partCount">0</span></div>
+        <div class="part-items" id="partItems"></div>
+        <div class="part-empty" id="partEmpty">还没有拆出任何部件</div>
+      </aside>
     </section>
 
-    <!-- 右栏：导出 / 骨骼 / 任务单 -->
-    <aside class="panel right-panel">
-      <!-- 收尾 · 导出 -->
-      <section class="rblock">
-        <h3 class="rblock-title">收尾 · 导出</h3>
-        <label class="field">
-          <span class="field-label">导出格式</span>
-          <select class="field-input" id="exportFormat">
-            <option>FBX（带骨骼 / 贴图，Unity、UE、Maya 都吃）</option>
-            <option>GLB（网页 / 实时预览用）</option>
-            <option>OBJ（纯网格，不带骨骼）</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">动作</span>
-          <select class="field-input" id="exportAction">
-            <option>不要动作（只导绑定好的模型）</option>
-            <option>导出当前姿势</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">单位 / 缩放</span>
-          <select class="field-input">
-            <option>米（1 单位 = 1 m，UE / Unity 通用）</option>
-            <option>厘米（1 单位 = 1 cm）</option>
-          </select>
-        </label>
-        <div class="row-actions">
-          <button class="primary-btn" id="btnGenTask">生成导出任务单</button>
-          <button class="mini-btn" id="btnTaskDir">任务单目录</button>
+    <!-- ========== 视图二：3D 工作台（高模 / 低模 / UV / 绑定） ========== -->
+    <section class="stage-view hidden" id="view3d">
+      <aside class="panel left-panel">
+        <div class="panel-head">
+          <span class="panel-title">模型库</span>
+          <div class="head-actions">
+            <button class="mini-btn" id="btnImport">导入</button>
+            <button class="mini-btn" id="btnExportDir">导出夹</button>
+            <button class="mini-btn" id="btnRefresh">刷新</button>
+          </div>
         </div>
-        <p class="field-note">导出只走 FBX / OBJ，导出目录固定在项目 exports；动作在 Tripo 动作库做好后导出 GLB，拖回工作台就能播放并一起导出。</p>
+        <input type="file" id="fileInput" accept=".glb,.gltf" hidden />
+        <div class="model-list" id="modelList"></div>
+      </aside>
+
+      <section class="viewport-wrap">
+        <canvas id="viewport"></canvas>
+        <div class="viewport-hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+        <button class="upload-float" id="btnUploadFloat">上传 GLB 模型</button>
       </section>
 
-      <!-- 骨骼 -->
-      <section class="rblock">
-        <div class="rblock-head">
-          <h3 class="rblock-title">骨骼 · <span id="rigModelName">character-rigged.glb</span></h3>
-          <label class="switch">
-            <input type="checkbox" id="toggleBone" checked />
-            <span>隐藏骨骼</span>
+      <aside class="panel right-panel">
+        <section class="rblock">
+          <h3 class="rblock-title">收尾 · 导出</h3>
+          <label class="field">
+            <span class="field-label">导出格式</span>
+            <select class="field-input" id="exportFormat">
+              <option>FBX（带骨骼 / 贴图，Unity、UE、Maya 都吃）</option>
+              <option>GLB（网页 / 实时预览用）</option>
+              <option>OBJ（纯网格，不带骨骼）</option>
+            </select>
           </label>
-        </div>
-        <p class="field-note">已绑定 <b>41</b> 根骨骼；下面骨列旋转它已改变；导出时骨骼和贴图一起带走。</p>
-        <div class="bone-grid" id="boneGrid"><!-- 骨骼按钮由 JS 渲染 --></div>
-        <div class="rot-fields">
-          <label class="rot-field">端 X 转 <input type="number" id="rotX" value="0" step="1" /></label>
-          <label class="rot-field">端 Y 转 <input type="number" id="rotY" value="0" step="1" /></label>
-          <label class="rot-field">端 Z 转 <input type="number" id="rotZ" value="0" step="1" /></label>
-        </div>
-        <div class="row-actions">
-          <button class="mini-btn" id="btnResetPose">全部还原</button>
-          <button class="primary-btn" id="btnExportPose">导出当前姿势</button>
-        </div>
-      </section>
+          <label class="field">
+            <span class="field-label">动作</span>
+            <select class="field-input" id="exportAction">
+              <option>不要动作（只导绑定好的模型）</option>
+              <option>导出当前姿势</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">单位 / 缩放</span>
+            <select class="field-input">
+              <option>米（1 单位 = 1 m，UE / Unity 通用）</option>
+              <option>厘米（1 单位 = 1 cm）</option>
+            </select>
+          </label>
+          <div class="row-actions">
+            <button class="primary-btn" id="btnGenTask">生成导出任务单</button>
+            <button class="mini-btn" id="btnTaskDir">任务单目录</button>
+          </div>
+          <p class="field-note">导出只走 FBX / OBJ，导出目录固定在项目 exports；动作在 Tripo 动作库做好后导出 GLB，拖回工作台就能播放并一起导出。</p>
+        </section>
 
-      <!-- 任务单 -->
-      <section class="rblock">
-        <div class="rblock-head">
-          <h3 class="rblock-title">任务单</h3>
-          <button class="mini-btn" id="btnTaskRefresh">刷新</button>
-        </div>
-        <ul class="task-list" id="taskList"><!-- 任务由 JS 渲染 --></ul>
-      </section>
+        <section class="rblock">
+          <div class="rblock-head">
+            <h3 class="rblock-title">骨骼 · <span id="rigModelName">character-rigged.glb</span></h3>
+            <label class="switch">
+              <input type="checkbox" id="toggleBone" checked />
+              <span>隐藏骨骼</span>
+            </label>
+          </div>
+          <p class="field-note">已绑定 <b>41</b> 根骨骼；下面骨列旋转它已改变；导出时骨骼和贴图一起带走。</p>
+          <div class="bone-grid" id="boneGrid"></div>
+          <div class="rot-fields">
+            <label class="rot-field">端 X 转 <input type="number" id="rotX" value="0" step="1" /></label>
+            <label class="rot-field">端 Y 转 <input type="number" id="rotY" value="0" step="1" /></label>
+            <label class="rot-field">端 Z 转 <input type="number" id="rotZ" value="0" step="1" /></label>
+          </div>
+          <div class="row-actions">
+            <button class="mini-btn" id="btnResetPose">全部还原</button>
+            <button class="primary-btn" id="btnExportPose">导出当前姿势</button>
+          </div>
+        </section>
 
-      <div class="rblock tabs-bottom">
-        <button class="sub-tab active" data-tab="绑定">绑定</button>
-        <button class="sub-tab" data-tab="调整">调整</button>
-      </div>
-    </aside>
+        <section class="rblock">
+          <div class="rblock-head">
+            <h3 class="rblock-title">任务单</h3>
+            <button class="mini-btn" id="btnTaskRefresh">刷新</button>
+          </div>
+          <ul class="task-list" id="taskList"></ul>
+        </section>
+
+        <div class="rblock tabs-bottom">
+          <button class="sub-tab active" data-tab="绑定">绑定</button>
+          <button class="sub-tab" data-tab="调整">调整</button>
+        </div>
+      </aside>
+    </section>
   </main>
+
+  <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp" hidden />
 
   <script>
     /* ============================================================
-     * 数据：模型库 / 骨骼 / 任务单
+     * 数据：模型库 / 骨骼 / 任务单 / 已拆部件
      * ============================================================ */
     var MODEL_LIBRARY = [
       { name: 'character-rigged.glb', size: '3.61 MB', tag: 'bind', tagText: '绑定' },
@@ -141,7 +207,7 @@
       { name: 'body-uv.glb',         size: '6.82 MB', tag: 'uv',   tagText: 'UV/贴图' },
       { name: 'head-uv.glb',          size: '7.45 MB', tag: 'uv',   tagText: 'UV/贴图' },
       { name: 'body-hi.glb',          size: '8.17 MB', tag: 'hi',   tagText: '高模' },
-      { name: 'head-hi.glb',          size: '12.45 MB', tag: 'hi',  tagText: '高模' },
+      { name: 'head-hi.glb',          size: '12.45 MB', tag: 'hi',  tagText: '高模' }
     ];
 
     var BONE_LIST = [
@@ -153,11 +219,289 @@
 
     var TASKS = [
       { name: '低模 · head-low.glb、body-low.glb', status: '待处理' },
-      { name: '高模 · head-hi.glb、body-hi.glb', status: '待处理' },
+      { name: '高模 · head-hi.glb、body-hi.glb', status: '待处理' }
     ];
 
+    var PARTS = []; // 已拆出部件 { name, img }
+
     /* ============================================================
-     * 页面渲染：模型库卡片 / 骨骼按钮 / 任务单
+     * 轻提示
+     * ============================================================ */
+    function toast(text) {
+      var el = document.querySelector('.toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'toast';
+        el.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#1b222c;border:1px solid #2f81f7;color:#d7dde5;padding:8px 14px;border-radius:8px;font-size:12px;z-index:9999;';
+        document.body.appendChild(el);
+      }
+      el.textContent = text;
+      clearTimeout(el._t);
+      el._t = setTimeout(function () { el.remove(); }, 2200);
+    }
+
+    /* ============================================================
+     * 视图切换：拼展台 <-> 3D 工作台
+     * ============================================================ */
+    var viewAssemble = document.getElementById('viewAssemble');
+    var view3d = document.getElementById('view3d');
+    var toolsAssemble = document.getElementById('toolsAssemble');
+    var tools3d = document.getElementById('tools3d');
+    var stageTabs = document.getElementById('stageTabs');
+
+    function switchStage(stage) {
+      var isAssemble = (stage === '拼展台');
+      viewAssemble.classList.toggle('hidden', !isAssemble);
+      view3d.classList.toggle('hidden', isAssemble);
+      toolsAssemble.classList.toggle('hidden', !isAssemble);
+      tools3d.classList.toggle('hidden', isAssemble);
+      document.getElementById('statusStage').textContent = stage;
+      if (!isAssemble) setTimeout(function () { if (window.resize3d) resize3d(); }, 50);
+    }
+
+    stageTabs.querySelectorAll('.stage-tab').forEach(function (t) {
+      t.onclick = function () {
+        stageTabs.querySelectorAll('.stage-tab').forEach(function (x) { x.classList.remove('active'); });
+        t.classList.add('active');
+        switchStage(t.dataset.stage);
+      };
+    });
+
+    /* ============================================================
+     * 拼展台：部位 / 工具 / 上传图片 / 已拆部件
+     * ============================================================ */
+    var currentPart = '全身';
+    var partGroup = document.getElementById('partGroup');
+    partGroup.querySelectorAll('.part-btn[data-part]').forEach(function (b) {
+      b.onclick = function () {
+        partGroup.querySelectorAll('.part-btn').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        currentPart = b.dataset.part;
+      };
+    });
+    document.getElementById('btnAddPart').onclick = function () { toast('演示版：添加自定义部位（占位）'); };
+
+    var toolChips = document.querySelectorAll('.tool-chip[data-tool]');
+    var currentTool = 'brush';
+    toolChips.forEach(function (c) {
+      c.onclick = function () {
+        toolChips.forEach(function (x) { x.classList.remove('active'); });
+        c.classList.add('active');
+        currentTool = c.dataset.tool;
+      };
+    });
+
+    var imageInput = document.getElementById('imageInput');
+    var dropzone = document.getElementById('dropzone');
+    var uploadedImg = document.getElementById('uploadedImg');
+    var dzIcon = dropzone.querySelector('.dz-icon');
+    var dzTitle = dropzone.querySelector('.dz-title');
+    var dzNote = dropzone.querySelector('.dz-note');
+
+    var markCanvas = document.getElementById('markCanvas');
+    var mctx = markCanvas.getContext('2d');
+
+    function loadImageFile(file) {
+      if (!file) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { toast('仅支持 JPG / PNG / WebP 图片'); return; }
+      if (file.size > 20 * 1024 * 1024) { toast('单张不超过 20 MB'); return; }
+      var url = URL.createObjectURL(file);
+      uploadedImg.src = url;
+      uploadedImg.classList.remove('hidden');
+      markCanvas.classList.remove('hidden');
+      dzIcon.classList.add('hidden');
+      dzTitle.classList.add('hidden');
+      dzNote.classList.add('hidden');
+      setTimeout(fitCanvas, 60);
+      toast('已载入参考图：' + file.name);
+    }
+
+    document.getElementById('btnUploadImg').onclick = function () { imageInput.click(); };
+    imageInput.addEventListener('change', function () { loadImageFile(imageInput.files[0]); imageInput.value = ''; });
+
+    // 拖拽上传
+    ['dragover', 'dragenter'].forEach(function (ev) {
+      dropzone.addEventListener(ev, function (e) { e.preventDefault(); dropzone.classList.add('dragover'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      dropzone.addEventListener(ev, function (e) { e.preventDefault(); dropzone.classList.remove('dragover'); });
+    });
+    dropzone.addEventListener('drop', function (e) { loadImageFile(e.dataTransfer.files[0]); });
+
+    // Ctrl+V 粘贴
+    document.addEventListener('paste', function (e) {
+      if (viewAssemble.classList.contains('hidden')) return;
+      var items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') === 0) { loadImageFile(items[i].getAsFile()); break; }
+      }
+    });
+
+    document.getElementById('btnRemoveImg').onclick = function () {
+      uploadedImg.src = '';
+      uploadedImg.classList.add('hidden');
+      markCanvas.classList.add('hidden');
+      mctx.clearRect(0, 0, markCanvas.width, markCanvas.height);
+      undoStack = []; redoStack = [];
+      setZoom(1);
+      dzIcon.classList.remove('hidden');
+      dzTitle.classList.remove('hidden');
+      dzNote.classList.remove('hidden');
+      toast('已移除图片');
+    };
+
+    // 已拆部件列表
+    var partItems = document.getElementById('partItems');
+    var partEmpty = document.getElementById('partEmpty');
+    function renderParts() {
+      partItems.innerHTML = '';
+      document.getElementById('partCount').textContent = PARTS.length;
+      partEmpty.style.display = PARTS.length ? 'none' : 'block';
+      PARTS.forEach(function (p, idx) {
+        var it = document.createElement('div');
+        it.className = 'part-item';
+        var thumbStyle = p.img ? 'style="background-image:url(\'' + p.img + '\')"' : '';
+        it.innerHTML =
+          '<div class="thumb" ' + thumbStyle + '></div>' +
+          '<div><div class="p-name">' + p.name + '</div><div class="p-meta">已拆出部件</div></div>' +
+          '<button class="part-del" data-idx="' + idx + '" title="移除部件">×</button>';
+        partItems.appendChild(it);
+      });
+    }
+    renderParts();
+
+    partItems.addEventListener('click', function (e) {
+      var del = e.target.closest('.part-del');
+      if (!del) return;
+      var i = Number(del.dataset.idx);
+      var removed = PARTS.splice(i, 1)[0];
+      renderParts();
+      toast('已移除「' + removed.name + '」');
+    });
+
+    document.getElementById('btnDonePart').onclick = function () {
+      if (!uploadedImg.src) { toast('请先放入角色图'); return; }
+      if (PARTS.some(function (p) { return p.name === currentPart; })) { toast('「' + currentPart + '」已在部件列表中'); return; }
+      PARTS.push({ name: currentPart, img: uploadedImg.src });
+      renderParts();
+      toast('已载下「' + currentPart + '」部件');
+    };
+
+    /* ---------- 标注画布：笔刷 / 矩形 / 橡皮擦 / 撤销重做 / 缩放 ---------- */
+    var undoStack = [], redoStack = [];
+    var drawing = false, rectStart = null, rectSnapshot = null;
+    var zoom = 1;
+
+    function fitCanvas() {
+      var w = dropzone.clientWidth, h = dropzone.clientHeight;
+      if (!w || !h) return;
+      var old = null;
+      if (markCanvas.width) {
+        old = document.createElement('canvas');
+        old.width = markCanvas.width; old.height = markCanvas.height;
+        old.getContext('2d').drawImage(markCanvas, 0, 0);
+      }
+      markCanvas.width = w; markCanvas.height = h;
+      if (old) mctx.drawImage(old, 0, 0);
+    }
+    new ResizeObserver(fitCanvas).observe(dropzone);
+
+    function pushUndo() {
+      undoStack.push(markCanvas.toDataURL());
+      if (undoStack.length > 30) undoStack.shift();
+      redoStack = [];
+    }
+    function restore(dataUrl) {
+      if (!dataUrl) { mctx.clearRect(0, 0, markCanvas.width, markCanvas.height); return; }
+      var im = new Image();
+      im.onload = function () { mctx.clearRect(0, 0, markCanvas.width, markCanvas.height); mctx.drawImage(im, 0, 0); };
+      im.src = dataUrl;
+    }
+    function markPos(e) {
+      var r = markCanvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+
+    markCanvas.addEventListener('pointerdown', function (e) {
+      if (!uploadedImg.src) { toast('请先放入角色图'); return; }
+      drawing = true;
+      markCanvas.setPointerCapture(e.pointerId);
+      pushUndo();
+      var p = markPos(e);
+      if (currentTool === 'rect') {
+        rectStart = p;
+        rectSnapshot = mctx.getImageData(0, 0, markCanvas.width, markCanvas.height);
+      } else {
+        mctx.beginPath();
+        mctx.moveTo(p.x, p.y);
+        mctx.lineCap = 'round'; mctx.lineJoin = 'round';
+        if (currentTool === 'eraser') {
+          mctx.globalCompositeOperation = 'destination-out';
+          mctx.lineWidth = 24;
+        } else {
+          mctx.globalCompositeOperation = 'source-over';
+          mctx.strokeStyle = 'rgba(247,215,74,0.55)';
+          mctx.lineWidth = 10;
+        }
+        mctx.stroke();
+      }
+    });
+
+    markCanvas.addEventListener('pointermove', function (e) {
+      if (!drawing) return;
+      var p = markPos(e);
+      if (currentTool === 'rect') {
+        mctx.putImageData(rectSnapshot, 0, 0);
+        mctx.globalCompositeOperation = 'source-over';
+        mctx.fillStyle = 'rgba(247,215,74,0.35)';
+        mctx.strokeStyle = 'rgba(247,215,74,0.85)';
+        var x = Math.min(rectStart.x, p.x), y = Math.min(rectStart.y, p.y);
+        var w = Math.abs(p.x - rectStart.x), h = Math.abs(p.y - rectStart.y);
+        mctx.fillRect(x, y, w, h);
+        mctx.strokeRect(x, y, w, h);
+      } else {
+        mctx.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over';
+        mctx.lineTo(p.x, p.y);
+        mctx.stroke();
+      }
+    });
+
+    function endDraw() { drawing = false; rectStart = null; rectSnapshot = null; }
+    markCanvas.addEventListener('pointerup', endDraw);
+    markCanvas.addEventListener('pointerleave', endDraw);
+
+    document.getElementById('btnUndo').onclick = function () {
+      var u = undoStack.pop();
+      if (u) { redoStack.push(markCanvas.toDataURL()); restore(u); }
+      else toast('没有可撤销的笔迹');
+    };
+    document.getElementById('btnRedo').onclick = function () {
+      var r = redoStack.pop();
+      if (r) { undoStack.push(markCanvas.toDataURL()); restore(r); }
+      else toast('没有可重做的笔迹');
+    };
+    document.getElementById('btnClearStroke').onclick = function () {
+      pushUndo();
+      mctx.clearRect(0, 0, markCanvas.width, markCanvas.height);
+      toast('已清空笔迹');
+    };
+
+    function setZoom(z) {
+      zoom = Math.max(0.4, Math.min(2, z));
+      uploadedImg.style.transform = 'scale(' + zoom + ')';
+      document.getElementById('zoomLabel').textContent = Math.round(zoom * 100) + '%';
+    }
+    document.getElementById('btnZoomIn').onclick = function () { setZoom(zoom + 0.2); };
+    document.getElementById('btnZoomOut').onclick = function () { setZoom(zoom - 0.2); };
+    document.getElementById('btnFit').onclick = function () { setZoom(1); toast('已适应窗口'); };
+    document.getElementById('btnExportAll').onclick = function () {
+      if (!PARTS.length) { toast('还没有拆出任何部件'); return; }
+      toast('已导出 ' + PARTS.length + ' 个部件（演示版占位）');
+    };
+
+    /* ============================================================
+     * 3D 工作台：模型库 / 骨骼 / 任务单渲染
      * ============================================================ */
     var modelListEl = document.getElementById('modelList');
     var boneGridEl = document.getElementById('boneGrid');
@@ -214,22 +558,6 @@
     renderTasks();
 
     /* ============================================================
-     * 轻提示
-     * ============================================================ */
-    function toast(text) {
-      var el = document.querySelector('.toast');
-      if (!el) {
-        el = document.createElement('div');
-        el.className = 'toast';
-        el.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#1b222c;border:1px solid #2f81f7;color:#d7dde5;padding:8px 14px;border-radius:8px;font-size:12px;z-index:9999;';
-        document.body.appendChild(el);
-      }
-      el.textContent = text;
-      clearTimeout(el._t);
-      el._t = setTimeout(function () { el.remove(); }, 2200);
-    }
-
-    /* ============================================================
      * Three.js 场景
      * ============================================================ */
     var canvas = document.getElementById('viewport');
@@ -240,7 +568,6 @@
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a0d11);
 
-    // 两套相机：透视 / 正交
     var perspCam = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
     perspCam.position.set(0, 1.2, 3.4);
     var orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -252,7 +579,6 @@
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
 
-    // 灯光
     scene.add(new THREE.AmbientLight(0xffffff, 0.55));
     var keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
     keyLight.position.set(2, 3, 4);
@@ -261,11 +587,9 @@
     rimLight.position.set(-3, 2, -2);
     scene.add(rimLight);
 
-    // 地面网格
     var grid = new THREE.GridHelper(6, 24, 0x2a333e, 0x1a212b);
     scene.add(grid);
 
-    // 占位角色
     var character = null;
     var bonesHelper = null;
     var boxHelper = null;
@@ -277,69 +601,37 @@
 
     function buildPlaceholder() {
       var g = new THREE.Group();
-
-      // 头（粉发）
       var head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 32, 32), mat(0xf2a0d0));
-      head.position.set(0, 1.62, 0);
-      g.add(head);
-
-      // 躯干（水手服白）
+      head.position.set(0, 1.62, 0); g.add(head);
       var torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.46, 0.22), mat(0xf2f4f8));
-      torso.position.set(0, 1.12, 0);
-      g.add(torso);
-
-      // 水手领 + 蝴蝶结
+      torso.position.set(0, 1.12, 0); g.add(torso);
       var collar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.24), mat(0x3b4a8a));
-      collar.position.set(0, 1.3, 0.02);
-      g.add(collar);
+      collar.position.set(0, 1.3, 0.02); g.add(collar);
       var bow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), mat(0x2f3f7a));
-      bow.position.set(0, 1.2, 0.13);
-      g.add(bow);
-
-      // 裙子
+      bow.position.set(0, 1.2, 0.13); g.add(bow);
       var skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 0.28, 8), mat(0x3b4a8a));
-      skirt.position.set(0, 0.8, 0);
-      g.add(skirt);
-
-      // 手臂（T-pose，圆柱近似）
+      skirt.position.set(0, 0.8, 0); g.add(skirt);
       var armGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.5, 8);
       var armL = new THREE.Mesh(armGeo, mat(0xf2f4f8));
-      armL.rotation.z = Math.PI / 2;
-      armL.position.set(-0.55, 1.28, 0);
-      g.add(armL);
+      armL.rotation.z = Math.PI / 2; armL.position.set(-0.55, 1.28, 0); g.add(armL);
       var armR = new THREE.Mesh(armGeo, mat(0xf2f4f8));
-      armR.rotation.z = Math.PI / 2;
-      armR.position.set(0.55, 1.28, 0);
-      g.add(armR);
-
-      // 腿（黑丝，圆柱近似）
+      armR.rotation.z = Math.PI / 2; armR.position.set(0.55, 1.28, 0); g.add(armR);
       var legGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.55, 8);
       var legL = new THREE.Mesh(legGeo, mat(0x2b2b33));
-      legL.position.set(-0.12, 0.42, 0);
-      g.add(legL);
+      legL.position.set(-0.12, 0.42, 0); g.add(legL);
       var legR = new THREE.Mesh(legGeo, mat(0x2b2b33));
-      legR.position.set(0.12, 0.42, 0);
-      g.add(legR);
-
-      // 鞋
+      legR.position.set(0.12, 0.42, 0); g.add(legR);
       var shoeGeo = new THREE.BoxGeometry(0.12, 0.07, 0.2);
       var shoeL = new THREE.Mesh(shoeGeo, mat(0x6b4a3a));
-      shoeL.position.set(-0.12, 0.05, 0.03);
-      g.add(shoeL);
+      shoeL.position.set(-0.12, 0.05, 0.03); g.add(shoeL);
       var shoeR = new THREE.Mesh(shoeGeo, mat(0x6b4a3a));
-      shoeR.position.set(0.12, 0.05, 0.03);
-      g.add(shoeR);
-
-      // 底部红色坐标标记
+      shoeR.position.set(0.12, 0.05, 0.03); g.add(shoeR);
       var marker = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), mat(0xe5484d, { emissive: 0x5a1416 }));
-      marker.position.set(0, 0.02, 0);
-      g.add(marker);
-
+      marker.position.set(0, 0.02, 0); g.add(marker);
       scene.add(g);
       return g;
     }
 
-    // 骨骼辅助：骨点 + 连线
     var BONE_POINTS = {
       Root: [0, 0.02, 0], Hip: [0, 0.85, 0], Spine: [0, 1.15, 0],
       Neck: [0, 1.45, 0], Head: [0, 1.68, 0],
@@ -384,9 +676,9 @@
     boxHelper = new THREE.BoxHelper(character, 0x39c5cf);
     scene.add(boxHelper);
 
-    /* ---- 视口尺寸自适应 ---- */
-    function resize() {
+    function resize3d() {
       var w = wrap.clientWidth, h = wrap.clientHeight;
+      if (w === 0 || h === 0) return;
       renderer.setSize(w, h, false);
       perspCam.aspect = w / h;
       perspCam.updateProjectionMatrix();
@@ -397,10 +689,10 @@
       orthoCam.bottom = -frustum / 2;
       orthoCam.updateProjectionMatrix();
     }
-    new ResizeObserver(resize).observe(wrap);
-    resize();
+    window.resize3d = resize3d;
+    new ResizeObserver(resize3d).observe(wrap);
+    resize3d();
 
-    /* ---- 渲染循环 ---- */
     function animate() {
       requestAnimationFrame(animate);
       controls.update();
@@ -408,7 +700,6 @@
     }
     animate();
 
-    /* ---- 相机切换 / 归位 / 存位置 ---- */
     function setCamera(mode) {
       useOrtho = mode === 'ortho';
       controls.object = useOrtho ? orthoCam : perspCam;
@@ -455,18 +746,6 @@
     };
     document.getElementById('btnClose').onclick = function () { toast('演示版：关闭按钮仅作占位'); };
 
-    /* ---- 阶段标签切换 ---- */
-    var stageTabs = document.getElementById('stageTabs');
-    stageTabs.querySelectorAll('.stage-tab').forEach(function (t) {
-      t.onclick = function () {
-        stageTabs.querySelectorAll('.stage-tab').forEach(function (x) { x.classList.remove('active'); });
-        t.classList.add('active');
-        document.getElementById('statusStage').textContent = t.dataset.stage;
-        toast('已切换到「' + t.dataset.stage + '」阶段');
-      };
-    });
-
-    /* ---- 模型库按钮 ---- */
     modelListEl.addEventListener('click', function (e) {
       var btn = e.target.closest('.mini-btn');
       if (!btn) return;
@@ -486,7 +765,6 @@
       }
     });
 
-    /* ---- 上传本地 GLB ---- */
     var fileInput = document.getElementById('fileInput');
     function pickFile() { fileInput.click(); }
     document.getElementById('btnImport').onclick = pickFile;
@@ -519,12 +797,9 @@
       fileInput.value = '';
     });
 
-    /* ---- 骨骼开关 / 姿势 ---- */
     var toggleBone = document.getElementById('toggleBone');
     bonesHelper.visible = !toggleBone.checked;
-    toggleBone.onchange = function () {
-      bonesHelper.visible = !this.checked;
-    };
+    toggleBone.onchange = function () { bonesHelper.visible = !this.checked; };
     document.getElementById('btnResetPose').onclick = function () {
       document.getElementById('rotX').value = 0;
       document.getElementById('rotY').value = 0;
@@ -533,7 +808,6 @@
     };
     document.getElementById('btnExportPose').onclick = function () { toast('已生成当前姿势（演示版占位）'); };
 
-    /* ---- 任务单 ---- */
     document.getElementById('btnGenTask').onclick = function () {
       TASKS.push({ name: '绑定 · ' + document.getElementById('rigModelName').textContent, status: '待处理' });
       renderTasks();
@@ -544,7 +818,6 @@
     document.getElementById('btnRefresh').onclick = function () { renderModelList(); toast('模型库已刷新'); };
     document.getElementById('btnExportDir').onclick = function () { toast('导出夹：项目 exports（演示版占位）'); };
 
-    /* ---- 底部子标签 ---- */
     document.querySelectorAll('.sub-tab').forEach(function (t) {
       t.onclick = function () {
         document.querySelectorAll('.sub-tab').forEach(function (x) { x.classList.remove('active'); });
