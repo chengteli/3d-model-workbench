@@ -2,23 +2,24 @@
 
 浏览器内运行的 3D 建模流程工作台界面原型，复刻「拼展台 / 高模 / 低模 / UV 贴图 / 绑定」全流程外壳，中间视口可在线查看、旋转、缩放 3D 模型，支持上传本地 GLB。
 
-## 本地运行
+## 打开方式
 
-纯静态站点，无需构建：
+三种方式都可以：
 
-```bash
-# 在本目录下任选一种起静态服务
-python -m http.server 8899
-# 然后浏览器打开 http://127.0.0.1:8899
-```
+1. **双击 `index.html`** 直接用浏览器打开（three.js 库已内置在 `lib/`，无需联网加载模块）；
+2. 本地起静态服务：`python -m http.server 8899`，访问 `http://127.0.0.1:8899`；
+3. 部署到 GitHub Pages 后在线访问。
 
 ## 目录结构
 
 ```
 3d-workbench/
-├── index.html      # 页面骨架（顶栏 / 左模型库 / 中视口 / 右导出·骨骼·任务单）
+├── index.html      # 页面骨架 + 内联交互脚本（顶栏 / 模型库 / 视口 / 导出·骨骼·任务单）
 ├── css/style.css   # 深色工业风样式
-└── js/app.js       # Three.js 视口 + 交互逻辑
+└── lib/            # 本地 three.js 运行库（离线可用）
+    ├── three.min.js
+    ├── OrbitControls.js
+    └── GLTFLoader.js
 ```
 
 ## 已实现
@@ -38,6 +39,6 @@ python -m http.server 8899
 
 ## 技术栈
 
-- Three.js 0.160（WebGL 渲染、OrbitControls、GLTFLoader）
-- 原生 HTML / CSS / JavaScript，无构建工具
+- Three.js r128（本地内置，WebGL 渲染、OrbitControls、GLTFLoader）
+- 原生 HTML / CSS / JavaScript，无构建工具、无模块加载
 - 部署：GitHub Pages 纯静态托管
