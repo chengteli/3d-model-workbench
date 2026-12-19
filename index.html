@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>角色辅助建模工作台</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- ===== 顶部栏：阶段标签 + 状态栏 + 视图工具 ===== -->
+  <header class="topbar">
+    <nav class="stage-tabs" id="stageTabs">
+      <button class="stage-tab" data-stage="拼展台">拼展台</button>
+      <button class="stage-tab" data-stage="高模">高模</button>
+      <button class="stage-tab" data-stage="低模">低模</button>
+      <button class="stage-tab" data-stage="UV/贴图">UV / 贴图</button>
+      <button class="stage-tab active" data-stage="绑定">绑定</button>
+    </nav>
+
+    <div class="status-line" id="statusLine">
+      已加入 <span id="statusCount">1</span>　已自动载入「<span id="statusStage">绑定</span>」阶段模型：<span id="statusModel">character-rigged.glb</span>
+    </div>
+
+    <div class="view-tools">
+      <button class="tool-btn" id="btnOrtho">正交视图</button>
+      <button class="tool-btn" id="btnResetView">视角归位</button>
+      <button class="tool-btn" id="btnSaveView">存位置</button>
+      <button class="tool-btn" id="btnShowUV">看 UV</button>
+      <button class="tool-btn" id="btnClear">清空</button>
+      <button class="tool-btn danger" id="btnClose">关闭</button>
+    </div>
+  </header>
+
+  <!-- ===== 主体三栏 ===== -->
+  <main class="workbench">
+
+    <!-- 左栏：模型库 -->
+    <aside class="panel left-panel">
+      <div class="panel-head">
+        <span class="panel-title">模型库</span>
+        <div class="head-actions">
+          <button class="mini-btn" id="btnImport">导入</button>
+          <button class="mini-btn" id="btnExportDir">导出夹</button>
+          <button class="mini-btn" id="btnRefresh">刷新</button>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept=".glb,.gltf" hidden />
+      <div class="model-list" id="modelList"><!-- 模型卡片由 JS 渲染 --></div>
+    </aside>
+
+    <!-- 中栏：3D 视口 -->
+    <section class="viewport-wrap">
+      <canvas id="viewport"></canvas>
+      <div class="viewport-hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+      <button class="upload-float" id="btnUploadFloat">上传 GLB 模型</button>
+    </section>
+
+    <!-- 右栏：导出 / 骨骼 / 任务单 -->
+    <aside class="panel right-panel">
+      <!-- 收尾 · 导出 -->
+      <section class="rblock">
+        <h3 class="rblock-title">收尾 · 导出</h3>
+        <label class="field">
+          <span class="field-label">导出格式</span>
+          <select class="field-input" id="exportFormat">
+            <option>FBX（带骨骼 / 贴图，Unity、UE、Maya 都吃）</option>
+            <option>GLB（网页 / 实时预览用）</option>
+            <option>OBJ（纯网格，不带骨骼）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">动作</span>
+          <select class="field-input" id="exportAction">
+            <option>不要动作（只导绑定好的模型）</option>
+            <option>导出当前姿势</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">单位 / 缩放</span>
+          <select class="field-input">
+            <option>米（1 单位 = 1 m，UE / Unity 通用）</option>
+            <option>厘米（1 单位 = 1 cm）</option>
+          </select>
+        </label>
+        <div class="row-actions">
+          <button class="primary-btn" id="btnGenTask">生成导出任务单</button>
+          <button class="mini-btn" id="btnTaskDir">任务单目录</button>
+        </div>
+        <p class="field-note">导出只走 FBX / OBJ，导出目录固定在项目 exports；动作在 Tripo 动作库做好后导出 GLB，拖回工作台就能播放并一起导出。</p>
+      </section>
+
+      <!-- 骨骼 -->
+      <section class="rblock">
+        <div class="rblock-head">
+          <h3 class="rblock-title">骨骼 · <span id="rigModelName">character-rigged.glb</span></h3>
+          <label class="switch">
+            <input type="checkbox" id="toggleBone" checked />
+            <span>隐藏骨骼</span>
+          </label>
+        </div>
+        <p class="field-note">已绑定 <b>41</b> 根骨骼；下面骨列旋转它已改变；导出时骨骼和贴图一起带走。</p>
+        <div class="bone-grid" id="boneGrid"><!-- 骨骼按钮由 JS 渲染 --></div>
+        <div class="rot-fields">
+          <label class="rot-field">端 X 转 <input type="number" id="rotX" value="0" step="1" /></label>
+          <label class="rot-field">端 Y 转 <input type="number" id="rotY" value="0" step="1" /></label>
+          <label class="rot-field">端 Z 转 <input type="number" id="rotZ" value="0" step="1" /></label>
+        </div>
+        <div class="row-actions">
+          <button class="mini-btn" id="btnResetPose">全部还原</button>
+          <button class="primary-btn" id="btnExportPose">导出当前姿势</button>
+        </div>
+      </section>
+
+      <!-- 任务单 -->
+      <section class="rblock">
+        <div class="rblock-head">
+          <h3 class="rblock-title">任务单</h3>
+          <button class="mini-btn" id="btnTaskRefresh">刷新</button>
+        </div>
+        <ul class="task-list" id="taskList"><!-- 任务由 JS 渲染 --></ul>
+      </section>
+
+      <div class="rblock tabs-bottom">
+        <button class="sub-tab active" data-tab="绑定">绑定</button>
+        <button class="sub-tab" data-tab="调整">调整</button>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
